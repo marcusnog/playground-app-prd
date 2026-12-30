@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { authService, type LoginResponse } from '../services/authService'
-import { api } from '../services/api'
+import { api, type ApiError } from '../services/api'
 
 type User = {
 	id: string
@@ -15,7 +15,8 @@ type User = {
 type AuthContextValue = {
 	user: User | null
 	isAuthenticated: boolean
-	login: (username: string, password: string) => Promise<boolean>
+	/** Lança ApiError em caso de falha. */
+	login: (username: string, password: string) => Promise<void>
 	logout: () => void
 	loading: boolean
 }
@@ -30,56 +31,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	useEffect(() => {
 		async function loadUser() {
-			try {
-				// Primeiro, verificar se há token salvo e restaurá-lo
-				const authData = localStorage.getItem('app.auth.token')
-				if (authData) {
-					try {
-						const parsed = JSON.parse(authData)
-						if (parsed.token) {
-							// Restaurar token na API
-							api.setToken(parsed.token)
-						}
-					} catch { /* noop */ }
-				}
+			// Sem token não há sessão a restaurar: mostrar o login sem esperar o servidor
+			if (!api.getToken()) {
+				localStorage.removeItem(AUTH_STORAGE_KEY)
+				setLoading(false)
+				return
+			}
 
-				// Tentar buscar usuário atual da API
+			try {
 				const currentUser = await authService.getCurrentUser()
-				if (currentUser) {
-					setUser(currentUser)
-					// Salvar no localStorage também para referência
-					localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser))
-				} else {
-					// Fallback: tentar carregar do localStorage
-					const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-					if (raw) {
-						try {
-							const saved = JSON.parse(raw)
-							// Verificar se há token antes de usar dados do localStorage
-							if (authData) {
-								setUser(saved)
-							}
-						} catch { /* noop */ }
-					}
-				}
+				setUser(currentUser)
+				localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser))
 			} catch (error) {
 				console.error('Erro ao carregar usuário:', error)
-				// Fallback: tentar carregar do localStorage apenas se houver token
+				const { status } = error as Partial<ApiError>
+				if (status === 401 || status === 404) {
+					// Sessão recusada ou usuário excluído
+					authService.logout()
+					localStorage.removeItem(AUTH_STORAGE_KEY)
+					return
+				}
+				// Falha temporária do servidor: manter a sessão salva
 				try {
-					const authData = localStorage.getItem('app.auth.token')
-					if (authData) {
-						const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-						if (raw) {
-							const saved = JSON.parse(raw)
-							setUser(saved)
-						}
-					}
+					const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+					if (raw) setUser(JSON.parse(raw))
 				} catch { /* noop */ }
 			} finally {
 				setLoading(false)
 			}
 		}
-		
+
 		loadUser()
 
 		// Ouvir evento de logout para limpar estado
@@ -95,49 +76,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	}, [])
 
 	const login = useCallback(async (username: string, password: string) => {
-		if (!username || !password) return false
-		
-		setLoading(true)
-		try {
-			const response = await authService.login(username, password)
-			
-			if (!response || !response.user) {
-				setLoading(false)
-				return false
-			}
-			
-			const nextUser: User = {
-				id: response.user.id,
-				username: response.user.username,
-				apelido: response.user.apelido,
-				permissoes: response.user.permissoes,
-				usaCaixa: response.user.usaCaixa,
-				caixaId: response.user.caixaId,
-			}
-			
-			setUser(nextUser)
-			localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser))
-			setLoading(false)
-			return true
-		} catch (error) {
-			console.error('Erro no login:', error)
-			setLoading(false)
-			return false
-		}
+		const { user: nextUser } = await authService.login(username, password)
+		setUser(nextUser)
+		localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser))
 	}, [])
 
-	const logout = useCallback(async () => {
-		setLoading(true)
-		// Limpar estado e localStorage imediatamente para evitar dados antigos ao próximo login
-		setUser(null)
+	const logout = useCallback(() => {
+		authService.logout()
 		localStorage.removeItem(AUTH_STORAGE_KEY)
-		try {
-			await authService.logout()
-		} catch (error) {
-			console.error('Erro no logout:', error)
-		} finally {
-			setLoading(false)
-		}
+		setUser(null)
 	}, [])
 
 	const value = useMemo<AuthContextValue>(() => ({

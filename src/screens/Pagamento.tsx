@@ -214,9 +214,9 @@ export default function Pagamento() {
 			setErroAdminCancelamento('Apelido e senha são obrigatórios')
 			return
 		}
-		const ok = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
-		if (!ok) {
-			setErroAdminCancelamento('Credenciais inválidas ou usuário sem permissão para autorizar cancelamentos e descontos')
+		const erro = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
+		if (erro) {
+			setErroAdminCancelamento(erro)
 			return
 		}
 		setMostrarModalCancelamento(false)
@@ -261,9 +261,9 @@ export default function Pagamento() {
 			setErroSupervisor('Apelido e senha são obrigatórios')
 			return
 		}
-		const ok = await authService.validarDesconto(supervisorApelido.trim(), supervisorSenha)
-		if (!ok) {
-			setErroSupervisor('Credenciais inválidas ou usuário sem permissão para autorizar descontos')
+		const erro = await authService.validarDesconto(supervisorApelido.trim(), supervisorSenha)
+		if (erro) {
+			setErroSupervisor(erro)
 			return
 		}
 		setMostrarModalSupervisor(false)

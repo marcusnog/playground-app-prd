@@ -168,9 +168,9 @@ export default function Acompanhamento() {
 			setErroCancelamentoMultiplo('Apelido e senha são obrigatórios')
 			return
 		}
-		const ok = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
-		if (!ok) {
-			setErroCancelamentoMultiplo('Credenciais inválidas ou usuário sem permissão para autorizar cancelamentos')
+		const erro = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
+		if (erro) {
+			setErroCancelamentoMultiplo(erro)
 			return
 		}
 		setMostrarModalCancelamentoMultiplo(false)

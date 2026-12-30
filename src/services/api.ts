@@ -1,5 +1,6 @@
 // API Service - Integração com backend em produção
 import { config } from '../config'
+import endpoints from './apiEndpoints'
 
 const API_BASE_URL = config.apiBaseUrl
 
@@ -41,6 +42,10 @@ class ApiService {
 		}
 	}
 
+	getToken() {
+		return this.token
+	}
+
 	private async request<T>(
 		endpoint: string,
 		options: RequestInit = {}
@@ -68,8 +73,9 @@ class ApiService {
 			}
 		}
 
-		if (this.token) {
-			headers['Authorization'] = `Bearer ${this.token}`
+		const requestToken = this.token
+		if (requestToken) {
+			headers['Authorization'] = `Bearer ${requestToken}`
 		}
 
 		try {
@@ -94,7 +100,9 @@ class ApiService {
 				const msg = String(errorData?.error || errorData?.message || '').toLowerCase()
 				const isTokenExpiredOrInvalid = msg.includes('token') && (msg.includes('expirado') || msg.includes('inválido'))
 				const shouldRedirectToLogin = response.status === 401 || (response.status === 403 && isTokenExpiredOrInvalid)
-				if (shouldRedirectToLogin && typeof window !== 'undefined') {
+				// Ignorar 401 das credenciais do login e respostas atrasadas de uma sessão anterior
+				const isCurrentSession = endpoint !== endpoints.auth.login && requestToken === this.token
+				if (shouldRedirectToLogin && isCurrentSession && typeof window !== 'undefined') {
 					this.setToken(null)
 					localStorage.removeItem('app.auth.user')
 					window.dispatchEvent(new Event('auth:logout'))

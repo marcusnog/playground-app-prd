@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, type ApiError } from './api'
 import endpoints from './apiEndpoints'
 import { config } from '../config'
 import type { Usuario } from './mockDb'
@@ -15,73 +15,64 @@ export type LoginResponse = {
 	}
 }
 
-export const authService = {
-	async login(username: string, password: string): Promise<LoginResponse | null> {
-		try {
-			const response = await api.post<LoginResponse>(endpoints.auth.login, {
-				username,
-				password,
-			})
-			
-			if (response && response.token) {
-				api.setToken(response.token)
-				return response
-			}
-			
-			return null
-		} catch (error) {
-			console.error('Erro no login:', error)
-			return null
-		}
-	},
-
-	async logout(): Promise<void> {
-		try {
-			await api.post(endpoints.auth.logout)
-		} catch (error) {
-			console.error('Erro no logout:', error)
-		} finally {
-			api.setToken(null)
-		}
-	},
-
-	async getCurrentUser() {
-		try {
-			const response = await api.get<LoginResponse['user']>(endpoints.auth.me)
-			return response
-		} catch (error) {
-			console.error('Erro ao buscar usuário atual:', error)
-			return null
-		}
-	},
-
-	async validarAdmin(apelido: string, password: string): Promise<boolean> {
-		try {
-			const res = await fetch(`${config.apiBaseUrl}${endpoints.auth.validarAdmin}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ apelido, password }),
-			})
-			return res.ok
-		} catch {
-			return false
-		}
-	},
-
-	async validarDesconto(apelido: string, password: string): Promise<boolean> {
-		try {
-			// Usar fetch direto para evitar que 401 deslogue o operador (o 401 é das credenciais do supervisor)
-			const res = await fetch(`${config.apiBaseUrl}${endpoints.auth.validarDesconto}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ apelido, password }),
-			})
-			if (!res.ok) return false
-			return true
-		} catch (error) {
-			console.error('Erro ao validar desconto:', error)
-			return false
-		}
-	},
+/** Traduz a falha de uma chamada de autenticação para uma mensagem que o operador entenda. */
+export function mensagemErroAuth(error: unknown): string {
+	const { status, message } = (error ?? {}) as Partial<ApiError>
+	if (!status) return 'Não foi possível conectar ao servidor. Verifique a internet e tente novamente.'
+	if (status === 401) return 'Usuário ou senha inválidos'
+	if (status >= 500) return 'Erro no servidor. Tente novamente em instantes.'
+	return message || 'Erro ao validar o acesso. Tente novamente.'
 }
 
+/**
+ * Valida as credenciais de um supervisor. Retorna null se autorizado ou a mensagem de erro.
+ * Usa fetch direto para que o 401 do supervisor não deslogue o operador.
+ */
+async function validarSupervisor(endpoint: string, apelido: string, password: string): Promise<string | null> {
+	try {
+		const res = await fetch(`${config.apiBaseUrl}${endpoint}`, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				Authorization: `Bearer ${api.getToken() ?? ''}`,
+			},
+			body: JSON.stringify({ apelido, password }),
+		})
+		if (res.ok) return null
+		const data = await res.json().catch(() => null)
+		return mensagemErroAuth({ status: res.status, message: data?.error })
+	} catch (error) {
+		console.error('Erro ao validar supervisor:', error)
+		return mensagemErroAuth(error)
+	}
+}
+
+export const authService = {
+	/** Lança ApiError em caso de falha. */
+	async login(username: string, password: string): Promise<LoginResponse> {
+		const response = await api.post<LoginResponse>(endpoints.auth.login, { username, password })
+		if (!response?.token || !response.user) {
+			throw { status: 500, message: 'Resposta de login inválida' } as ApiError
+		}
+		api.setToken(response.token)
+		return response
+	},
+
+	// O token é stateless: sair é apenas descartá-lo, sem depender do servidor
+	logout() {
+		api.setToken(null)
+	},
+
+	/** Lança ApiError em caso de falha. */
+	async getCurrentUser() {
+		return api.get<LoginResponse['user']>(endpoints.auth.me)
+	},
+
+	validarAdmin(apelido: string, password: string) {
+		return validarSupervisor(endpoints.auth.validarAdmin, apelido, password)
+	},
+
+	validarDesconto(apelido: string, password: string) {
+		return validarSupervisor(endpoints.auth.validarDesconto, apelido, password)
+	},
+}
