@@ -168,22 +168,25 @@ export default function Acompanhamento() {
 			setErroCancelamentoMultiplo('Apelido e senha são obrigatórios')
 			return
 		}
-		const erro = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
-		if (erro) {
-			setErroCancelamentoMultiplo(erro)
+		const ids = [...selecionados]
+		const resultado = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento, {
+			acao: 'cancelar',
+			lancamentoIds: ids,
+		})
+		if (resultado.erro !== null) {
+			setErroCancelamentoMultiplo(resultado.erro)
 			return
 		}
 		setMostrarModalCancelamentoMultiplo(false)
 		try {
 			setCancelando(true)
-			const ids = [...selecionados]
-			await Promise.all(ids.map(id => lancamentosService.cancelar(id)))
+			await Promise.all(ids.map(id => lancamentosService.cancelar(id, resultado.autorizacao)))
 			setSelecionados(new Set())
 			const lancamentosData = await lancamentosService.list()
 			setLancamentos(lancamentosData)
 		} catch (error) {
 			console.error('Erro ao cancelar lançamentos:', error)
-			alert('Erro ao cancelar. Tente novamente.')
+			alert((error as { message?: string })?.message || 'Erro ao cancelar. Tente novamente.')
 		} finally {
 			setCancelando(false)
 		}

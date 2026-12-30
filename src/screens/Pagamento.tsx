@@ -138,7 +138,7 @@ export default function Pagamento() {
 		return Math.max(0, totalDinheiro - cashRequired)
 	}, [totalDinheiro, somaPagamentos, valorFinal, lanc])
 
-	async function executarPagamento() {
+	async function executarPagamento(autorizacao?: string) {
 		if (!lanc) return
 		try {
 			setSaving(true)
@@ -183,11 +183,12 @@ export default function Pagamento() {
 					}
 					return { formaPagamentoId: p.formaId, valor: p.valorNum }
 				})
-				const opts: { valorCalculado?: number; valorDesconto?: number; valorRecebido?: number; pagamentos?: Array<{ formaPagamentoId: string; valor: number }> } = {
+				const opts: { valorCalculado?: number; valorDesconto?: number; valorRecebido?: number; autorizacao?: string; pagamentos?: Array<{ formaPagamentoId: string; valor: number }> } = {
 					valorCalculado: valorFinal,
 					...(descontoNum > 0 && { valorDesconto: descontoNum }),
 					...(troco > 0 && { valorRecebido: somaPagamentos }),
 					pagamentos: pagamentosAjustados,
+					autorizacao,
 				}
 				await lancamentosService.pagar(lanc.id, linhas[0].formaId, opts)
 			}
@@ -195,10 +196,21 @@ export default function Pagamento() {
 			navigate(`/recibo/pagamento/${lanc.id}`)
 		} catch (error) {
 			console.error('Erro ao processar pagamento:', error)
+			if (!autorizacao && (error as { code?: string })?.code === 'AUTORIZACAO_NECESSARIA') {
+				abrirModalSupervisor((error as { message: string }).message)
+				return
+			}
 			alert(obterMensagemErroPagamento(error, codigoCortesia, isCortesia))
 		} finally {
 			setSaving(false)
 		}
+	}
+
+	function abrirModalSupervisor(mensagem = '') {
+		setErroSupervisor(mensagem)
+		setSupervisorApelido('')
+		setSupervisorSenha('')
+		setMostrarModalSupervisor(true)
 	}
 
 	function cancelar() {
@@ -214,19 +226,22 @@ export default function Pagamento() {
 			setErroAdminCancelamento('Apelido e senha são obrigatórios')
 			return
 		}
-		const erro = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento)
-		if (erro) {
-			setErroAdminCancelamento(erro)
+		const resultado = await authService.validarDesconto(adminApelidoCancelamento.trim(), adminSenhaCancelamento, {
+			acao: 'cancelar',
+			lancamentoIds: [lanc!.id],
+		})
+		if (resultado.erro !== null) {
+			setErroAdminCancelamento(resultado.erro)
 			return
 		}
 		setMostrarModalCancelamento(false)
 		try {
 			setSaving(true)
-			await lancamentosService.cancelar(lanc!.id)
+			await lancamentosService.cancelar(lanc!.id, resultado.autorizacao)
 			navigate('/acompanhamento')
 		} catch (error) {
 			console.error('Erro ao cancelar:', error)
-			alert('Erro ao cancelar. Tente novamente.')
+			alert((error as { message?: string })?.message || 'Erro ao cancelar. Tente novamente.')
 		} finally {
 			setSaving(false)
 		}
@@ -247,10 +262,7 @@ export default function Pagamento() {
 			return alert('O desconto não pode ser maior que o valor do lançamento')
 		}
 		if (descontoNum > 0) {
-			setMostrarModalSupervisor(true)
-			setErroSupervisor('')
-			setSupervisorApelido('')
-			setSupervisorSenha('')
+			abrirModalSupervisor()
 			return
 		}
 		await executarPagamento()
@@ -261,13 +273,17 @@ export default function Pagamento() {
 			setErroSupervisor('Apelido e senha são obrigatórios')
 			return
 		}
-		const erro = await authService.validarDesconto(supervisorApelido.trim(), supervisorSenha)
-		if (erro) {
-			setErroSupervisor(erro)
+		const resultado = await authService.validarDesconto(supervisorApelido.trim(), supervisorSenha, {
+			acao: 'desconto',
+			lancamentoIds: [lanc!.id],
+			valorMinimo: valorFinal,
+		})
+		if (resultado.erro !== null) {
+			setErroSupervisor(resultado.erro)
 			return
 		}
 		setMostrarModalSupervisor(false)
-		await executarPagamento()
+		await executarPagamento(resultado.autorizacao)
 	}
 
 	if (loading) {

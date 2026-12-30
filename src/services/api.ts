@@ -7,6 +7,7 @@ const API_BASE_URL = config.apiBaseUrl
 export type ApiError = {
 	message: string
 	status?: number
+	code?: string
 }
 
 class ApiService {
@@ -115,6 +116,7 @@ class ApiService {
 				throw {
 					message: errorData.message || errorData.error || 'Erro na requisição',
 					status: response.status,
+					code: errorData.code,
 				} as ApiError
 			}
 
