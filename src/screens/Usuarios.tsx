@@ -100,7 +100,7 @@ function formToApiPayload(form: Partial<Usuario>, includeSenha: boolean) {
 		clientes: !!p?.clientes,
 		cortesia: !!p?.cortesia,
 	}
-	if (includeSenha && form.senha?.trim()) payload.senha = form.senha.trim()
+	if (includeSenha && form.senha?.trim()) payload.senha = form.senha
 	return payload
 }
 

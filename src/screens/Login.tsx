@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { mensagemErroAuth } from '../services/authService'
 
 export default function Login() {
 	const { login, isAuthenticated, loading } = useAuth()
@@ -24,16 +25,16 @@ export default function Login() {
 	async function onSubmit(e: FormEvent) {
 		e.preventDefault()
 		setError('')
+		if (!username.trim() || !password) {
+			setError('Informe usuário e senha')
+			return
+		}
 		setSubmitting(true)
 		try {
-			const ok = await login(username.trim(), password)
-			if (!ok) {
-				setError('Usuário ou senha inválidos')
-				return
-			}
+			await login(username.trim(), password)
 			navigate('/acompanhamento', { replace: true })
-		} catch {
-			setError('Erro ao fazer login. Tente novamente.')
+		} catch (err) {
+			setError(mensagemErroAuth(err))
 		} finally {
 			setSubmitting(false)
 		}
@@ -95,6 +96,9 @@ export default function Login() {
 								onChange={e => setUsername(e.target.value)}
 								placeholder="Apelido ou nome completo"
 								autoComplete="username"
+								autoCapitalize="none"
+								autoCorrect="off"
+								spellCheck={false}
 								autoFocus
 							/>
 						</label>
