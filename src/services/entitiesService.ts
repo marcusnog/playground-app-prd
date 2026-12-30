@@ -130,11 +130,12 @@ export const lancamentosService = {
 	pagarMultiplos: async (
 		ids: string[],
 		pagamentos: Array<{ formaPagamentoId: string; valor: number }>,
-		valorTotal: number
+		valorTotal: number,
+		valores: Array<{ id: string; valor: number }>
 	): Promise<{ lancamentos: Lancamento[]; total: number }> => {
 		return api.post<{ lancamentos: Lancamento[]; total: number }>(
 			endpoints.lancamentos.pagarMultiplos,
-			{ ids, pagamentos, valorTotal }
+			{ ids, pagamentos, valorTotal, valores }
 		)
 	},
 }
