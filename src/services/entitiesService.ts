@@ -116,14 +116,15 @@ export const lancamentosService = {
 			valorCalculado?: number
 			valorDesconto?: number
 			codigoCortesia?: string
+			autorizacao?: string
 			pagamentos?: Array<{ formaPagamentoId: string; valor: number }>
 		}
 	): Promise<Lancamento> => {
 		return api.post<Lancamento>(endpoints.lancamentos.pagar(id), { formaPagamentoId, ...opts })
 	},
 
-	cancelar: async (id: string): Promise<Lancamento> => {
-		return api.post<Lancamento>(endpoints.lancamentos.cancelar(id))
+	cancelar: async (id: string, autorizacao?: string): Promise<Lancamento> => {
+		return api.post<Lancamento>(endpoints.lancamentos.cancelar(id), { autorizacao })
 	},
 
 	pagarMultiplos: async (

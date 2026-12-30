@@ -24,11 +24,18 @@ export function mensagemErroAuth(error: unknown): string {
 	return message || 'Erro ao validar o acesso. Tente novamente.'
 }
 
+export type PedidoAutorizacao =
+	| { acao: 'cancelar'; lancamentoIds: string[] }
+	| { acao: 'desconto'; lancamentoIds: [string]; valorMinimo: number }
+
+/** `autorizacao` é o comprovante a enviar ao backend junto com o pagamento ou cancelamento. */
+export type ResultadoSupervisor = { erro: string } | { erro: null; autorizacao?: string }
+
 /**
- * Valida as credenciais de um supervisor. Retorna null se autorizado ou a mensagem de erro.
+ * Valida as credenciais de um supervisor.
  * Usa fetch direto para que o 401 do supervisor não deslogue o operador.
  */
-async function validarSupervisor(endpoint: string, apelido: string, password: string): Promise<string | null> {
+async function validarSupervisor(endpoint: string, body: Record<string, unknown>): Promise<ResultadoSupervisor> {
 	try {
 		const res = await fetch(`${config.apiBaseUrl}${endpoint}`, {
 			method: 'POST',
@@ -36,14 +43,14 @@ async function validarSupervisor(endpoint: string, apelido: string, password: st
 				'Content-Type': 'application/json',
 				Authorization: `Bearer ${api.getToken() ?? ''}`,
 			},
-			body: JSON.stringify({ apelido, password }),
+			body: JSON.stringify(body),
 		})
-		if (res.ok) return null
 		const data = await res.json().catch(() => null)
-		return mensagemErroAuth({ status: res.status, message: data?.error })
+		if (res.ok) return { erro: null, autorizacao: data?.autorizacao }
+		return { erro: mensagemErroAuth({ status: res.status, message: data?.error }) }
 	} catch (error) {
 		console.error('Erro ao validar supervisor:', error)
-		return mensagemErroAuth(error)
+		return { erro: mensagemErroAuth(error) }
 	}
 }
 
@@ -69,10 +76,10 @@ export const authService = {
 	},
 
 	validarAdmin(apelido: string, password: string) {
-		return validarSupervisor(endpoints.auth.validarAdmin, apelido, password)
+		return validarSupervisor(endpoints.auth.validarAdmin, { apelido, password })
 	},
 
-	validarDesconto(apelido: string, password: string) {
-		return validarSupervisor(endpoints.auth.validarDesconto, apelido, password)
+	validarDesconto(apelido: string, password: string, autorizar: PedidoAutorizacao) {
+		return validarSupervisor(endpoints.auth.validarDesconto, { apelido, password, autorizar })
 	},
 }

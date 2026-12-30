@@ -38,7 +38,8 @@ export default function PagamentoMultiplo() {
 					brinquedosService.list(),
 				])
 				setLancamentos(lancsData)
-				setFormas(formasData.filter((f) => f.status === 'ativo'))
+				// Cortesia exige código e só pode ser usada no pagamento individual
+				setFormas(formasData.filter((f) => f.status === 'ativo' && !f.descricao.toLowerCase().includes('cortesia')))
 				setParametros(paramsData)
 				setBrinquedos(Array.isArray(brinquedosData) ? brinquedosData : [])
 				setPagamentos([{ id: crypto.randomUUID(), formaId: '', valor: '' }])
