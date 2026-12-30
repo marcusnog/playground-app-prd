@@ -22,6 +22,12 @@ export default function PagamentoMultiplo() {
 	const [loading, setLoading] = useState(true)
 	const [pagamentos, setPagamentos] = useState<PagamentoLinha[]>([])
 	const [saving, setSaving] = useState(false)
+	const [tick, setTick] = useState(0)
+
+	useEffect(() => {
+		const t = setInterval(() => setTick((x) => x + 1), 10000)
+		return () => clearInterval(t)
+	}, [])
 
 	useEffect(() => {
 		if (ids.length < 2) {
@@ -53,10 +59,19 @@ export default function PagamentoMultiplo() {
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [])
 
-	// Usar valorCalculado do banco (evita drift de tempo entre navegação e carregamento)
+	// Valor atual de cada lançamento, com o tempo excedente (mesma regra do pagamento individual)
+	const itens = useMemo(
+		() => lancamentos.map((lancamento) => {
+			const brinquedo = brinquedos.find((b) => b.id === lancamento.brinquedoId)
+			return { lancamento, brinquedo, valor: calcularValorExibidoLancamento(lancamento, parametros, brinquedo) }
+		}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[lancamentos, parametros, brinquedos, tick]
+	)
+
 	const valorTotal = useMemo(
-		() => lancamentos.reduce((s, l) => s + l.valorCalculado, 0),
-		[lancamentos]
+		() => Math.round(itens.reduce((s, i) => s + i.valor, 0) * 100) / 100,
+		[itens]
 	)
 
 	const pagamentosNum = useMemo(
@@ -112,7 +127,12 @@ export default function PagamentoMultiplo() {
 
 		try {
 			setSaving(true)
-			await lancamentosService.pagarMultiplos(ids, pagamentosAjustados, valorTotal)
+			await lancamentosService.pagarMultiplos(
+				ids,
+				pagamentosAjustados,
+				valorTotal,
+				itens.map((i) => ({ id: i.lancamento.id, valor: i.valor }))
+			)
 			alert('Pagamento concluído com sucesso!')
 			navigate('/acompanhamento')
 		} catch (error) {
@@ -150,17 +170,13 @@ export default function PagamentoMultiplo() {
 						</tr>
 					</thead>
 					<tbody>
-						{lancamentos.map((l) => {
-							const brinquedo = l.brinquedoId ? brinquedos.find((b) => b.id === l.brinquedoId) : undefined
-							const valor = calcularValorExibidoLancamento(l, parametros as ParametrosType | null, brinquedo as BrinquedoType | undefined)
-							return (
-								<tr key={l.id}>
-									<td>{resolverNomesCriancas(l)}</td>
-									<td>{brinquedo?.nome ?? '-'}</td>
-									<td>R$ {valor.toFixed(2)}</td>
-								</tr>
-							)
-						})}
+						{itens.map(({ lancamento, brinquedo, valor }) => (
+							<tr key={lancamento.id}>
+								<td>{resolverNomesCriancas(lancamento)}</td>
+								<td>{brinquedo?.nome ?? '-'}</td>
+								<td>R$ {valor.toFixed(2)}</td>
+							</tr>
+						))}
 					</tbody>
 				</table>
 				<div style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '1.1rem', marginTop: 8 }}>
